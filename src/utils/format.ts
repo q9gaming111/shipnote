@@ -13,7 +13,7 @@ export function formatVND(amount: number): string {
  */
 export function extractVietnamesePhone(text: string): string | null {
   if (!text) return null;
-  const regex = /(?:\+?84|0)(?:[35789])(?:[\s.\-]?\d){8}\b/g;
+  const regex = /(?:\+?84[\s.\-]?|0)(?:[35789])(?:[\s.\-]?\d){8}\b/g;
   const match = text.match(regex);
   if (!match || match.length === 0) return null;
 

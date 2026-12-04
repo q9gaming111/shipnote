@@ -1,3 +1,5 @@
+export type OrderStatus = 'pending' | 'delivering' | 'delivered' | 'cancelled';
+
 export interface Order {
   id: string;
   customerName: string;
@@ -11,12 +13,20 @@ export interface Order {
   isPaid: boolean;
   isPacked: boolean;
   isDelivered: boolean;
+  /** Raw order status from DB (defaults to 'delivered' | 'pending' when absent) */
+  status?: OrderStatus;
   createdAt: string;
   updatedAt: string;
 }
 
 export type OrderInput = Omit<Order, 'id' | 'createdAt' | 'updatedAt'>;
 export type OrderUpdate = Partial<OrderInput>;
+
+export interface ReportQueryFilters {
+  startDate?: string;
+  endDate?: string;
+  status?: 'all' | OrderStatus;
+}
 
 export type DashboardTab = 'today' | 'upcoming' | 'overdue' | 'delivered' | 'all';
 

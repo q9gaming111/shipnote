@@ -1,7 +1,19 @@
-import { PackageCheck, Send, UserCircle2, LogIn, Plus } from 'lucide-react';
+import {
+  PackageCheck,
+  Send,
+  UserCircle2,
+  LogIn,
+  Plus,
+  BarChart3,
+  ClipboardList,
+} from 'lucide-react';
 import type { TelegramState, UserProfile } from '../types/order';
 
+export type MainScreen = 'dashboard' | 'report';
+
 interface HeaderProps {
+  activeScreen: MainScreen;
+  onChangeScreen: (screen: MainScreen) => void;
   telegram: TelegramState;
   user: UserProfile | null;
   onOpenTelegram: () => void;
@@ -10,6 +22,8 @@ interface HeaderProps {
 }
 
 export function Header({
+  activeScreen,
+  onChangeScreen,
   telegram,
   user,
   onOpenTelegram,
@@ -19,14 +33,51 @@ export function Header({
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
       <div className="flex h-14 w-full items-center justify-between gap-3 px-4 sm:h-15 sm:px-6 lg:px-8">
-        {/* Brand Logo */}
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-600 text-white">
-            <PackageCheck className="h-4.5 w-4.5" />
-          </div>
-          <span className="text-base font-bold tracking-tight text-slate-900 sm:text-lg">
-            ShipNote
-          </span>
+        {/* Left: Brand Logo + Desktop Nav */}
+        <div className="flex min-w-0 items-center gap-4">
+          <button
+            type="button"
+            onClick={() => onChangeScreen('dashboard')}
+            className="flex shrink-0 items-center gap-2 text-left sm:gap-2.5"
+          >
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-600 text-white">
+              <PackageCheck className="h-4.5 w-4.5" />
+            </div>
+            <span className="text-base font-bold tracking-tight text-slate-900 sm:text-lg">
+              ShipNote
+            </span>
+          </button>
+
+          {/* Desktop Navigation Tabs */}
+          <nav
+            aria-label="Điều hướng chính"
+            className="hidden items-center gap-1 rounded-xl bg-slate-100 p-1 md:flex"
+          >
+            <button
+              type="button"
+              onClick={() => onChangeScreen('dashboard')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                activeScreen === 'dashboard'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <ClipboardList className="h-3.5 w-3.5" />
+              Đơn hàng
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeScreen('report')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                activeScreen === 'report'
+                  ? 'bg-white text-indigo-700 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <BarChart3 className="h-3.5 w-3.5" />
+              Báo cáo
+            </button>
+          </nav>
         </div>
 
         {/* Right Controls */}
@@ -60,7 +111,8 @@ export function Header({
             ) : (
               <>
                 <Send className="h-3.5 w-3.5 text-sky-600" />
-                <span>Kết nối Telegram</span>
+                <span className="hidden sm:inline">Kết nối Telegram</span>
+                <span className="sm:hidden">TG</span>
               </>
             )}
           </button>
@@ -86,6 +138,37 @@ export function Header({
           </button>
         </div>
       </div>
+
+      {/* Mobile Navigation Sub-Bar */}
+      <nav
+        aria-label="Điều hướng di động"
+        className="grid grid-cols-2 gap-1.5 border-t border-slate-100 bg-slate-50/70 px-4 py-1.5 md:hidden"
+      >
+        <button
+          type="button"
+          onClick={() => onChangeScreen('dashboard')}
+          className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition-colors ${
+            activeScreen === 'dashboard'
+              ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-200'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <ClipboardList className="h-3.5 w-3.5" />
+          Đơn hàng
+        </button>
+        <button
+          type="button"
+          onClick={() => onChangeScreen('report')}
+          className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition-colors ${
+            activeScreen === 'report'
+              ? 'bg-white text-indigo-700 shadow-xs ring-1 ring-slate-200'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <BarChart3 className="h-3.5 w-3.5" />
+          Báo cáo
+        </button>
+      </nav>
     </header>
   );
 }

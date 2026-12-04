@@ -35,6 +35,9 @@ jobs:
             npm install
           fi
 
+      - name: Run automated tests
+        run: npm test
+
       - name: Build production bundle
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}

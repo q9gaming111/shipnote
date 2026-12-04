@@ -1,5 +1,12 @@
 import { supabase } from '../lib/supabase';
-import type { Order, OrderInput, OrderUpdate } from '../types/order';
+import type {
+  Order,
+  OrderInput,
+  OrderStatus,
+  OrderUpdate,
+  ReportQueryFilters,
+} from '../types/order';
+import { getEffectiveOrderStatus } from '../utils/date';
 import { createInitialMockOrders } from './mockData';
 
 const STORAGE_KEY = 'shipnote_orders_v1';
@@ -16,7 +23,7 @@ interface OrderDbRow {
   cod_amount: number;
   is_paid: boolean;
   is_packed: boolean;
-  status: 'pending' | 'delivered';
+  status: OrderStatus;
   reminded_before_1_day: boolean;
   reminded_same_day: boolean;
   created_at: string;
@@ -24,6 +31,7 @@ interface OrderDbRow {
 }
 
 function mapRowToOrder(row: OrderDbRow): Order {
+  const normalizedStatus: OrderStatus = row.status ?? 'pending';
   return {
     id: row.id,
     customerName: row.customer_name,
@@ -35,7 +43,8 @@ function mapRowToOrder(row: OrderDbRow): Order {
     codAmount: Number(row.cod_amount) || 0,
     isPaid: Boolean(row.is_paid),
     isPacked: Boolean(row.is_packed),
-    isDelivered: row.status === 'delivered',
+    isDelivered: normalizedStatus === 'delivered',
+    status: normalizedStatus,
     createdAt: row.created_at,
     updatedAt: row.updated_at || row.created_at,
   };
@@ -105,6 +114,50 @@ export const orderService = {
 
     if (error) {
       throw new Error(`Không thể tải danh sách đơn hàng: ${error.message}`);
+    }
+
+    return ((data ?? []) as OrderDbRow[]).map(mapRowToOrder);
+  },
+
+  async listOrdersForReport(filters?: ReportQueryFilters): Promise<Order[]> {
+    const startDate = filters?.startDate?.trim() || undefined;
+    const endDate = filters?.endDate?.trim() || undefined;
+    const status =
+      filters?.status && filters.status !== 'all' ? filters.status : undefined;
+
+    if (!supabase) {
+      return readLocalStorage()
+        .filter((order) => {
+          if (startDate && order.deliveryDate < startDate) return false;
+          if (endDate && order.deliveryDate > endDate) return false;
+          if (status && getEffectiveOrderStatus(order) !== status) return false;
+          return true;
+        })
+        .sort((a, b) => {
+          const dateDiff = b.deliveryDate.localeCompare(a.deliveryDate);
+          return dateDiff !== 0
+            ? dateDiff
+            : b.createdAt.localeCompare(a.createdAt);
+        });
+    }
+
+    let query = supabase.from('orders').select('*');
+    if (startDate) {
+      query = query.gte('delivery_date', startDate);
+    }
+    if (endDate) {
+      query = query.lte('delivery_date', endDate);
+    }
+    if (status) {
+      query = query.eq('status', status);
+    }
+
+    const { data, error } = await query
+      .order('delivery_date', { ascending: false })
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      throw new Error(`Không thể tải dữ liệu báo cáo: ${error.message}`);
     }
 
     return ((data ?? []) as OrderDbRow[]).map(mapRowToOrder);

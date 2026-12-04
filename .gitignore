@@ -9,6 +9,9 @@ dist/
 .env.local
 .env.*.local
 
+# Supabase CLI temp metadata
+supabase/.temp/
+
 # Editor & OS files
 .DS_Store
 Thumbs.db
