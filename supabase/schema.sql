@@ -56,7 +56,7 @@ create table if not exists public.orders (
   cod_amount bigint not null default 0 check (cod_amount >= 0),
   is_paid boolean not null default false,
   is_packed boolean not null default false,
-  status text not null default 'pending' check (status in ('pending', 'delivered')),
+  status text not null default 'pending' check (status in ('pending', 'delivering', 'delivered', 'cancelled')),
   reminded_before_1_day boolean not null default false,
   reminded_same_day boolean not null default false,
   created_at timestamptz not null default now(),

@@ -97,7 +97,7 @@ export const OrderCard = memo(function OrderCard({
 
   return (
     <article
-      className={`relative rounded-xl border transition-colors hover:border-slate-300 ${meta.cardBorder} ${
+      className={`relative min-w-0 rounded-xl border transition-colors hover:border-slate-300 ${meta.cardBorder} ${
         order.isDelivered ? 'opacity-80' : ''
       }`}
     >
@@ -208,14 +208,14 @@ export const OrderCard = memo(function OrderCard({
         {order.address && (
           <p className="mt-2 flex items-start gap-1.5 text-xs leading-relaxed text-slate-600">
             <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
-            <span>{order.address}</span>
+            <span className="min-w-0 break-words">{order.address}</span>
           </p>
         )}
 
         {/* Product Note */}
         {order.note && (
           <div className="mt-2 rounded-lg bg-slate-50 px-2.5 py-2 text-xs leading-relaxed text-slate-700">
-            <span className="whitespace-pre-line">{order.note}</span>
+            <span className="whitespace-pre-line break-words">{order.note}</span>
           </div>
         )}
 

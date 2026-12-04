@@ -1,4 +1,4 @@
-import type { Order, OrderVisualStatus } from '../types/order';
+import type { Order, OrderStatus, OrderVisualStatus } from '../types/order';
 
 const pad2 = (n: number): string => String(n).padStart(2, '0');
 
@@ -18,6 +18,30 @@ export function getOffsetDateStr(offsetDays: number): string {
   const date = new Date();
   date.setDate(date.getDate() + offsetDays);
   return toLocalDateString(date);
+}
+
+export function getMonthStartDateStr(baseDate = new Date()): string {
+  return toLocalDateString(
+    new Date(baseDate.getFullYear(), baseDate.getMonth(), 1)
+  );
+}
+
+export function getMonthEndDateStr(baseDate = new Date()): string {
+  return toLocalDateString(
+    new Date(baseDate.getFullYear(), baseDate.getMonth() + 1, 0)
+  );
+}
+
+export function formatDateDDMMYYYY(dateStr: string): string {
+  if (!dateStr) return '—';
+  const [y, m, d] = dateStr.split('-');
+  if (!y || !m || !d) return dateStr;
+  return `${d}/${m}/${y}`;
+}
+
+export function getEffectiveOrderStatus(order: Order): OrderStatus {
+  if (order.status) return order.status;
+  return order.isDelivered ? 'delivered' : 'pending';
 }
 
 const WEEKDAY_LABELS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];

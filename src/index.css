@@ -8,6 +8,30 @@
   html {
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    touch-action: manipulation;
+  }
+
+  html,
+  body,
+  #root {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  input[type='date'] {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  /* Chặn iOS Safari tự zoom màn hình khi focus vào input / textarea / select có font < 16px */
+  @media (max-width: 767px) {
+    input,
+    textarea,
+    select {
+      font-size: 16px !important;
+    }
   }
 }
 

@@ -28,11 +28,12 @@ import {
   copyToClipboard,
   normalizeSearchText,
 } from './utils/format';
-import { Header } from './components/Header';
+import { Header, type MainScreen } from './components/Header';
 import { StatsBar } from './components/StatsBar';
 import { SearchAndTabs } from './components/SearchAndTabs';
 import { OrderCard } from './components/OrderCard';
 import { OrderFormModal } from './components/OrderFormModal';
+import { ReportScreen } from './components/ReportScreen';
 import { TelegramModal } from './components/TelegramModal';
 import { AuthView } from './components/AuthView';
 import { ConfirmDialog } from './components/ConfirmDialog';
@@ -74,7 +75,8 @@ function loadLocalUserProfile(): UserProfile | null {
 
 export default function App() {
   const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
-  const [view, setView] = useState<'dashboard' | 'auth'>('dashboard');
+  const [view, setView] = useState<'dashboard' | 'report' | 'auth'>('dashboard');
+  const [reportRefreshKey, setReportRefreshKey] = useState(0);
   const [user, setUser] = useState<UserProfile | null>(() =>
     isSupabaseConfigured ? null : loadLocalUserProfile()
   );
@@ -448,6 +450,7 @@ export default function App() {
         }
         setFormOpen(false);
         setEditingOrder(null);
+        setReportRefreshKey((k) => k + 1);
       } catch (err) {
         showToast(
           err instanceof Error ? err.message : 'Không thể lưu đơn hàng.',
@@ -600,9 +603,13 @@ export default function App() {
     );
   }
 
+  const activeMainScreen: MainScreen = view === 'report' ? 'report' : 'dashboard';
+
   return (
     <div className="min-h-dvh bg-slate-50 pb-24 sm:pb-12">
       <Header
+        activeScreen={activeMainScreen}
+        onChangeScreen={(screen) => setView(screen)}
         telegram={telegram}
         user={user}
         onOpenTelegram={() => setTelegramOpen(true)}
@@ -611,6 +618,13 @@ export default function App() {
       />
 
       <main className="w-full space-y-5 px-4 pt-4 sm:px-6 sm:pt-5 lg:px-8">
+        {view === 'report' ? (
+          <ReportScreen
+            refreshTrigger={reportRefreshKey}
+            onNotify={showToast}
+          />
+        ) : (
+          <>
         {/* 3 Compact Stat Cards */}
         <StatsBar
           needPackCount={stats.needPackCount}
@@ -772,6 +786,8 @@ export default function App() {
             onDelete={handleRequestDelete}
             onAddNew={openAddModal}
           />
+        )}
+          </>
         )}
 
         {/* Footer */}
