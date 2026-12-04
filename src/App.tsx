@@ -10,7 +10,6 @@ import {
   CheckCircle2,
   Loader2,
   Database,
-  Sparkles,
 } from 'lucide-react';
 import type {
   DashboardTab,
@@ -49,6 +48,9 @@ const DEFAULT_TELEGRAM: TelegramState = {
   notifyEveningPack: true,
   notifyMorningUrgent: true,
 };
+
+const ORDER_GRID_CLASS =
+  'grid grid-cols-1 items-start gap-3.5 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4';
 
 function loadLocalTelegramState(): TelegramState {
   try {
@@ -169,7 +171,7 @@ export default function App() {
     };
   }, []);
 
-  // 2. Đồng bộ trạng thái Telegram từ bảng profiles (khi chạy Supabase thật)
+  // 2. Đồng bộ trạng thái Telegram từ bảng profiles
   const refreshTelegramProfile = useCallback(
     async (silent = false) => {
       if (!isSupabaseConfigured || !user) return;
@@ -205,7 +207,7 @@ export default function App() {
     [user, showToast]
   );
 
-  // 3. Tải danh sách đơn hàng + profile khi sẵn sàng
+  // 3. Tải danh sách đơn hàng + profile
   useEffect(() => {
     if (!authReady) return;
     if (isSupabaseConfigured && !user) {
@@ -431,72 +433,81 @@ export default function App() {
     ]
   );
 
-  // Order CRUD Handlers
-  const handleCreateOrUpdateOrder = async (input: OrderInput) => {
-    try {
-      if (editingOrder) {
-        const updated = await orderService.updateOrder(editingOrder.id, input);
+  // Order CRUD Handlers (memoized with useCallback so React.memo OrderCard never re-renders on modal open)
+  const handleCreateOrUpdateOrder = useCallback(
+    async (input: OrderInput) => {
+      try {
+        if (editingOrder) {
+          const updated = await orderService.updateOrder(editingOrder.id, input);
+          setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+          showToast(`Đã cập nhật đơn của ${updated.customerName}`);
+        } else {
+          const created = await orderService.createOrder(input);
+          setOrders((prev) => [created, ...prev]);
+          showToast(`Đã thêm đơn mới cho ${created.customerName}`);
+        }
+        setFormOpen(false);
+        setEditingOrder(null);
+      } catch (err) {
+        showToast(
+          err instanceof Error ? err.message : 'Không thể lưu đơn hàng.',
+          { type: 'error' }
+        );
+      }
+    },
+    [editingOrder, showToast]
+  );
+
+  const handleTogglePacked = useCallback(
+    async (order: Order) => {
+      try {
+        const updated = await orderService.togglePacked(order.id);
         setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
-        showToast(`Đã cập nhật đơn của ${updated.customerName}`);
-      } else {
-        const created = await orderService.createOrder(input);
-        setOrders((prev) => [created, ...prev]);
-        showToast(`Đã thêm đơn mới cho ${created.customerName}`);
+        showToast(
+          updated.isPacked
+            ? `Đã gói đơn ${updated.customerName}`
+            : `Đã chuyển ${updated.customerName} về Chưa gói`,
+          { type: updated.isPacked ? 'success' : 'info' }
+        );
+      } catch (err) {
+        showToast(
+          err instanceof Error ? err.message : 'Không thể đổi trạng thái gói hàng.',
+          { type: 'error' }
+        );
       }
-      setFormOpen(false);
-      setEditingOrder(null);
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'Không thể lưu đơn hàng.',
-        { type: 'error' }
-      );
-    }
-  };
+    },
+    [showToast]
+  );
 
-  const handleTogglePacked = async (order: Order) => {
-    try {
-      const updated = await orderService.togglePacked(order.id);
-      setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
-      showToast(
-        updated.isPacked
-          ? `Đã gói đơn ${updated.customerName}`
-          : `Đã chuyển ${updated.customerName} về Chưa gói`,
-        { type: updated.isPacked ? 'success' : 'info' }
-      );
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'Không thể đổi trạng thái gói hàng.',
-        { type: 'error' }
-      );
-    }
-  };
-
-  const handleSetDelivered = async (order: Order, isDelivered: boolean) => {
-    try {
-      const updated = await orderService.setDelivered(order.id, isDelivered);
-      setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
-      if (isDelivered) {
-        showToast(`Đã giao đơn của ${updated.customerName}`, {
-          type: 'success',
-          actionLabel: 'Hoàn tác',
-          onAction: () => {
-            void handleSetDelivered(updated, false);
-          },
-        });
-      } else {
-        showToast(`Đã hoàn tác trạng thái giao của ${updated.customerName}`, {
-          type: 'info',
-        });
+  const handleSetDelivered = useCallback(
+    async (order: Order, isDelivered: boolean) => {
+      try {
+        const updated = await orderService.setDelivered(order.id, isDelivered);
+        setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+        if (isDelivered) {
+          showToast(`Đã giao đơn của ${updated.customerName}`, {
+            type: 'success',
+            actionLabel: 'Hoàn tác',
+            onAction: () => {
+              void handleSetDelivered(updated, false);
+            },
+          });
+        } else {
+          showToast(`Đã hoàn tác trạng thái giao của ${updated.customerName}`, {
+            type: 'info',
+          });
+        }
+      } catch (err) {
+        showToast(
+          err instanceof Error ? err.message : 'Không thể cập nhật trạng thái giao.',
+          { type: 'error' }
+        );
       }
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'Không thể cập nhật trạng thái giao.',
-        { type: 'error' }
-      );
-    }
-  };
+    },
+    [showToast]
+  );
 
-  const handleConfirmDelete = async () => {
+  const handleConfirmDelete = useCallback(async () => {
     if (!deletingOrder) return;
     const target = deletingOrder;
     try {
@@ -510,19 +521,22 @@ export default function App() {
         { type: 'error' }
       );
     }
-  };
+  }, [deletingOrder, showToast]);
 
-  const handleCopyShipper = async (order: Order) => {
-    const text = buildShipperCopyText(order);
-    const ok = await copyToClipboard(text);
-    if (ok) {
-      showToast('Đã copy thông tin gửi shipper!');
-    } else {
-      showToast('Không thể copy tự động trên trình duyệt này.', { type: 'error' });
-    }
-  };
+  const handleCopyShipper = useCallback(
+    async (order: Order) => {
+      const text = buildShipperCopyText(order);
+      const ok = await copyToClipboard(text);
+      if (ok) {
+        showToast('Đã copy thông tin gửi shipper!');
+      } else {
+        showToast('Không thể copy tự động trên trình duyệt này.', { type: 'error' });
+      }
+    },
+    [showToast]
+  );
 
-  const handleSeedOrResetDemo = async () => {
+  const handleSeedOrResetDemo = useCallback(async () => {
     try {
       const fresh = await orderService.resetDemoData();
       setOrders(fresh);
@@ -540,17 +554,26 @@ export default function App() {
         { type: 'error' }
       );
     }
-  };
+  }, [showToast]);
 
-  const openAddModal = () => {
+  const openAddModal = useCallback(() => {
     setEditingOrder(null);
     setFormOpen(true);
-  };
+  }, []);
 
-  const openEditModal = (order: Order) => {
+  const openEditModal = useCallback((order: Order) => {
     setEditingOrder(order);
     setFormOpen(true);
-  };
+  }, []);
+
+  const handleRequestDelete = useCallback((order: Order) => {
+    setDeletingOrder(order);
+  }, []);
+
+  const closeFormModal = useCallback(() => {
+    setFormOpen(false);
+    setEditingOrder(null);
+  }, []);
 
   // Màn hình loading phiên đăng nhập Supabase ban đầu
   if (!authReady) {
@@ -578,27 +601,16 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-dvh bg-slate-50 pb-24">
+    <div className="min-h-dvh bg-slate-50 pb-24 sm:pb-12">
       <Header
         telegram={telegram}
         user={user}
         onOpenTelegram={() => setTelegramOpen(true)}
         onOpenAuth={() => setView('auth')}
+        onAddOrder={openAddModal}
       />
 
-      <main className="mx-auto max-w-4xl space-y-5 px-3 pt-4 sm:px-5 sm:pt-6">
-        {/* Page Heading */}
-        <div className="flex items-end justify-between gap-2">
-          <div>
-            <h1 className="text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
-              Việc cần làm hôm nay
-            </h1>
-            <p className="text-xs text-slate-500 sm:text-sm">
-              Gạt nhanh để chuyển trạng thái gói hàng &amp; copy gửi shipper 1 chạm
-            </p>
-          </div>
-        </div>
-
+      <main className="w-full space-y-5 px-4 pt-4 sm:px-6 sm:pt-5 lg:px-8">
         {/* 3 Compact Stat Cards */}
         <StatsBar
           needPackCount={stats.needPackCount}
@@ -608,7 +620,7 @@ export default function App() {
           todayCodTotal={stats.todayCodTotal}
         />
 
-        {/* Quick Search & Filter Tabs */}
+        {/* Single-Row Toolbar: Filter Tabs & Quick Search */}
         <SearchAndTabs
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
@@ -619,11 +631,11 @@ export default function App() {
 
         {/* Content Area */}
         {isLoadingOrders ? (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className={ORDER_GRID_CLASS}>
             {[1, 2, 3, 4].map((i) => (
               <div
                 key={i}
-                className="h-44 animate-pulse rounded-2xl border border-slate-200 bg-white p-4"
+                className="h-40 animate-pulse rounded-xl border border-slate-200 bg-white p-4"
               />
             ))}
           </div>
@@ -634,70 +646,37 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setActiveTab('overdue')}
-                className="flex w-full items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-left transition hover:bg-red-100/80 active:scale-[0.99]"
+                className="flex w-full items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-left transition-colors hover:bg-red-100/80"
               >
                 <div className="flex items-center gap-2.5">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-red-100 text-red-600">
-                    <AlertTriangle className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-red-800 sm:text-sm">
-                      Có {overdueOrders.length} đơn quá hạn chưa giao
-                    </p>
-                    <p className="text-[11px] text-red-600">
-                      Bấm để kiểm tra và xử lý ngay
-                    </p>
-                  </div>
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-red-600" />
+                  <p className="text-xs font-semibold text-red-800 sm:text-sm">
+                    Có {overdueOrders.length} đơn quá hạn chưa giao — Bấm để xem ngay
+                  </p>
                 </div>
                 <ChevronRight className="h-4 w-4 shrink-0 text-red-500" />
               </button>
-            )}
-
-            {/* Empty onboarding prompt when Supabase account has 0 orders */}
-            {isSupabaseConfigured && orders.length === 0 && (
-              <div className="flex flex-col items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 text-center sm:flex-row sm:text-left">
-                <div>
-                  <p className="text-sm font-bold text-indigo-950">
-                    Tài khoản mới chưa có đơn hàng nào
-                  </p>
-                  <p className="text-xs text-indigo-700">
-                    Bạn có thể bấm nút + để tạo đơn thật, hoặc nạp nhanh 8 đơn mẫu để test Telegram.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void handleSeedOrResetDemo()}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  Thêm 8 đơn mẫu
-                </button>
-              </div>
             )}
 
             {/* Section 1: Cần gói ngay */}
             <section className="space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
-                    <PackageOpen className="h-4 w-4" />
+                  <PackageOpen className="h-4 w-4 text-amber-600" />
+                  <h2 className="text-sm font-bold text-slate-900">
+                    Cần gói ngay
+                  </h2>
+                  <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800 tabular-nums">
+                    {needPackNow.length}
                   </span>
-                  <div>
-                    <h2 className="text-sm font-bold text-slate-900 sm:text-base">
-                      Cần gói ngay
-                    </h2>
-                    <p className="text-[11px] text-slate-500">
-                      Đơn giao hôm nay &amp; ngày mai chưa đóng gói
-                    </p>
-                  </div>
                 </div>
-                <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800 tabular-nums">
-                  {needPackNow.length}
+                <span className="hidden text-xs text-slate-400 sm:inline">
+                  Hôm nay &amp; ngày mai chưa đóng gói
                 </span>
               </div>
 
               {needPackNow.length > 0 ? (
-                <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2">
+                <div className={ORDER_GRID_CLASS}>
                   {needPackNow.map((order) => (
                     <OrderCard
                       key={order.id}
@@ -707,14 +686,14 @@ export default function App() {
                       onSetDelivered={handleSetDelivered}
                       onCopyShipper={handleCopyShipper}
                       onEdit={openEditModal}
-                      onDelete={setDeletingOrder}
+                      onDelete={handleRequestDelete}
                     />
                   ))}
                 </div>
               ) : (
-                <div className="flex items-center gap-3 rounded-2xl border border-dashed border-emerald-200 bg-emerald-50/50 px-4 py-4 text-xs font-medium text-emerald-700">
-                  <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-500" />
-                  <span>Tuyệt vời! Bạn đã gói xong toàn bộ đơn hôm nay và ngày mai.</span>
+                <div className="flex items-center gap-2.5 rounded-xl border border-dashed border-emerald-200 bg-emerald-50/40 px-4 py-3.5 text-xs font-medium text-emerald-700">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+                  <span>Đã gói xong toàn bộ đơn hôm nay và ngày mai.</span>
                 </div>
               )}
             </section>
@@ -723,25 +702,21 @@ export default function App() {
             <section className="space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
-                    <Truck className="h-4 w-4" />
+                  <Truck className="h-4 w-4 text-emerald-600" />
+                  <h2 className="text-sm font-bold text-slate-900">
+                    Cần giao hôm nay
+                  </h2>
+                  <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800 tabular-nums">
+                    {deliverTodayPacked.length}
                   </span>
-                  <div>
-                    <h2 className="text-sm font-bold text-slate-900 sm:text-base">
-                      Cần giao hôm nay
-                    </h2>
-                    <p className="text-[11px] text-slate-500">
-                      Đã đóng gói xong, sẵn sàng gọi shipper
-                    </p>
-                  </div>
                 </div>
-                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800 tabular-nums">
-                  {deliverTodayPacked.length}
+                <span className="hidden text-xs text-slate-400 sm:inline">
+                  Đã đóng gói, sẵn sàng giao shipper
                 </span>
               </div>
 
               {deliverTodayPacked.length > 0 ? (
-                <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2">
+                <div className={ORDER_GRID_CLASS}>
                   {deliverTodayPacked.map((order) => (
                     <OrderCard
                       key={order.id}
@@ -751,12 +726,12 @@ export default function App() {
                       onSetDelivered={handleSetDelivered}
                       onCopyShipper={handleCopyShipper}
                       onEdit={openEditModal}
-                      onDelete={setDeletingOrder}
+                      onDelete={handleRequestDelete}
                     />
                   ))}
                 </div>
               ) : (
-                <div className="rounded-2xl border border-dashed border-slate-200 bg-white px-4 py-5 text-center text-xs text-slate-500">
+                <div className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-4 text-center text-xs text-slate-500">
                   Chưa có đơn nào đã gói để giao hôm nay. Gạt nút <strong>Chưa gói</strong> ở trên khi bạn đóng gói xong!
                 </div>
               )}
@@ -787,20 +762,20 @@ export default function App() {
             emptyDescription={
               searchQuery
                 ? 'Thử đổi từ khóa tìm kiếm hoặc xóa bộ lọc hiện tại.'
-                : 'Bấm nút dấu + ở góc phải bên dưới để thêm đơn mới.'
+                : 'Bấm nút Thêm đơn để tạo đơn giao hàng mới.'
             }
             todayStr={todayStr}
             onTogglePacked={handleTogglePacked}
             onSetDelivered={handleSetDelivered}
             onCopyShipper={handleCopyShipper}
             onEdit={openEditModal}
-            onDelete={setDeletingOrder}
+            onDelete={handleRequestDelete}
             onAddNew={openAddModal}
           />
         )}
 
         {/* Footer */}
-        <footer className="flex flex-col items-center justify-between gap-2 border-t border-slate-200/80 pt-5 text-xs text-slate-400 sm:flex-row">
+        <footer className="flex flex-col items-center justify-between gap-2 border-t border-slate-200/80 pt-4 text-xs text-slate-400 sm:flex-row">
           {isSupabaseConfigured ? (
             <span className="inline-flex items-center gap-1.5">
               <Database className="h-3.5 w-3.5 text-emerald-500" />
@@ -814,7 +789,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => void handleSeedOrResetDemo()}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium text-slate-500 transition hover:bg-slate-200/60 hover:text-slate-800"
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium text-slate-500 transition-colors hover:bg-slate-200/60 hover:text-slate-800"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Khôi phục dữ liệu mẫu
@@ -823,52 +798,50 @@ export default function App() {
         </footer>
       </main>
 
-      {/* Floating Action Button (FAB) */}
+      {/* Mobile Floating Action Button (Desktop uses Header CTA) */}
       <button
         type="button"
         onClick={openAddModal}
         aria-label="Thêm đơn hàng mới"
-        className="fixed right-4 bottom-5 z-30 inline-flex h-14 items-center justify-center gap-2 rounded-full bg-indigo-600 px-4 text-white shadow-lg shadow-indigo-600/35 transition hover:bg-indigo-700 active:scale-95 sm:right-8 sm:bottom-8 sm:px-5"
+        className="fixed right-4 bottom-5 z-30 inline-flex h-13 w-13 items-center justify-center rounded-full bg-indigo-600 text-white shadow-lg transition-colors hover:bg-indigo-700 sm:hidden"
       >
         <Plus className="h-6 w-6" />
-        <span className="hidden text-sm font-semibold sm:inline">Thêm đơn</span>
       </button>
 
-      {/* Modals & Toast */}
-      <OrderFormModal
-        open={formOpen}
-        editingOrder={editingOrder}
-        onClose={() => {
-          setFormOpen(false);
-          setEditingOrder(null);
-        }}
-        onSubmit={handleCreateOrUpdateOrder}
-      />
+      {/* Conditionally Mounted Modals (Zero overhead when closed, zero double-render on open) */}
+      {formOpen && (
+        <OrderFormModal
+          key={editingOrder?.id ?? 'new'}
+          editingOrder={editingOrder}
+          onClose={closeFormModal}
+          onSubmit={handleCreateOrUpdateOrder}
+        />
+      )}
 
-      <TelegramModal
-        open={telegramOpen}
-        telegram={telegram}
-        user={user}
-        isRefreshing={isRefreshingTelegram}
-        isSendingTest={isSendingTestTelegram}
-        onClose={() => setTelegramOpen(false)}
-        onUpdateMock={handleUpdateMockTelegram}
-        onRefreshStatus={() => refreshTelegramProfile(false)}
-        onSendTest={handleSendTestTelegram}
-        onDisconnect={handleDisconnectTelegram}
-      />
+      {telegramOpen && (
+        <TelegramModal
+          open={telegramOpen}
+          telegram={telegram}
+          user={user}
+          isRefreshing={isRefreshingTelegram}
+          isSendingTest={isSendingTestTelegram}
+          onClose={() => setTelegramOpen(false)}
+          onUpdateMock={handleUpdateMockTelegram}
+          onRefreshStatus={() => refreshTelegramProfile(false)}
+          onSendTest={handleSendTestTelegram}
+          onDisconnect={handleDisconnectTelegram}
+        />
+      )}
 
-      <ConfirmDialog
-        open={Boolean(deletingOrder)}
-        title="Xác nhận xóa đơn hàng"
-        description={
-          deletingOrder
-            ? `Bạn có chắc muốn xóa đơn của "${deletingOrder.customerName}"? Hành động này không thể hoàn tác.`
-            : ''
-        }
-        onConfirm={handleConfirmDelete}
-        onCancel={() => setDeletingOrder(null)}
-      />
+      {deletingOrder && (
+        <ConfirmDialog
+          open={true}
+          title="Xác nhận xóa đơn hàng"
+          description={`Bạn có chắc muốn xóa đơn của "${deletingOrder.customerName}"? Hành động này không thể hoàn tác.`}
+          onConfirm={handleConfirmDelete}
+          onCancel={() => setDeletingOrder(null)}
+        />
+      )}
 
       <Toast toast={toast} onDismiss={dismissToast} />
     </div>
@@ -902,16 +875,16 @@ function OrderListSection({
 }: OrderListSectionProps) {
   if (orders.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-200 bg-white px-6 py-12 text-center">
-        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
-          <Inbox className="h-6 w-6" />
+      <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white px-6 py-12 text-center">
+        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 text-slate-400">
+          <Inbox className="h-5 w-5" />
         </div>
         <h3 className="mt-3 text-sm font-bold text-slate-800">{emptyTitle}</h3>
         <p className="mt-1 max-w-xs text-xs text-slate-500">{emptyDescription}</p>
         <button
           type="button"
           onClick={onAddNew}
-          className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
+          className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-indigo-700"
         >
           <Plus className="h-4 w-4" />
           Thêm đơn hàng mới
@@ -921,7 +894,7 @@ function OrderListSection({
   }
 
   return (
-    <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2">
+    <div className={ORDER_GRID_CLASS}>
       {orders.map((order) => (
         <OrderCard
           key={order.id}
@@ -930,14 +903,10 @@ function OrderListSection({
           onTogglePacked={onTogglePacked}
           onSetDelivered={onSetDelivered}
           onCopyShipper={onCopyShipper}
-          onEdit={openEditModalProp(onEdit)}
+          onEdit={onEdit}
           onDelete={onDelete}
         />
       ))}
     </div>
   );
-}
-
-function openEditModalProp(fn: (order: Order) => void) {
-  return fn;
 }
