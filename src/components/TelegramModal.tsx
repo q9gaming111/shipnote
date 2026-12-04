@@ -76,14 +76,14 @@ export function TelegramModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/45 p-0 backdrop-blur-[2px] animate-fade-in sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/45 p-0 sm:items-center sm:p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="telegram-modal-title"
     >
       <div
-        className="w-full max-w-md rounded-t-2xl bg-white p-5 shadow-2xl ring-1 ring-slate-200 animate-slide-up sm:rounded-2xl"
+        className="w-full max-w-md rounded-t-2xl bg-white p-5 shadow-xl ring-1 ring-slate-200 animate-modal-pop sm:rounded-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

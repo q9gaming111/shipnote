@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   X,
   ClipboardPaste,
@@ -12,7 +12,6 @@ import { getOffsetDateStr, getTodayDateStr } from '../utils/date';
 import { extractVietnamesePhone, formatVND } from '../utils/format';
 
 interface OrderFormModalProps {
-  open: boolean;
   editingOrder: Order | null;
   onClose: () => void;
   onSubmit: (data: OrderInput) => void;
@@ -26,65 +25,56 @@ const TIME_SLOT_PRESETS = [
 ];
 
 export function OrderFormModal({
-  open,
   editingOrder,
   onClose,
   onSubmit,
 }: OrderFormModalProps) {
+  const datePresets = useMemo(
+    () => [
+      { label: 'Hôm nay', value: getTodayDateStr() },
+      { label: 'Ngày mai', value: getOffsetDateStr(1) },
+      { label: 'Ngày kia', value: getOffsetDateStr(2) },
+    ],
+    []
+  );
+
+  // Khởi tạo trực tiếp từ editingOrder (nhờ conditional mount + key ở App.tsx) -> không double-render
   const [quickPaste, setQuickPaste] = useState('');
   const [extractedPhone, setExtractedPhone] = useState<string | null>(null);
 
-  const [customerName, setCustomerName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [address, setAddress] = useState('');
-  const [note, setNote] = useState('');
-  const [deliveryDate, setDeliveryDate] = useState(getOffsetDateStr(1));
-  const [deliveryTimeSlot, setDeliveryTimeSlot] = useState('Sáng (8h-11h30)');
-  const [codRaw, setCodRaw] = useState('');
-  const [isPaid, setIsPaid] = useState(false);
-  const [isPacked, setIsPacked] = useState(false);
+  const [customerName, setCustomerName] = useState(
+    () => editingOrder?.customerName ?? ''
+  );
+  const [phone, setPhone] = useState(() => editingOrder?.phone ?? '');
+  const [address, setAddress] = useState(() => editingOrder?.address ?? '');
+  const [note, setNote] = useState(() => editingOrder?.note ?? '');
+  const [deliveryDate, setDeliveryDate] = useState(
+    () => editingOrder?.deliveryDate ?? datePresets[1].value
+  );
+  const [deliveryTimeSlot, setDeliveryTimeSlot] = useState(
+    () => editingOrder?.deliveryTimeSlot ?? 'Sáng (8h-11h30)'
+  );
+  const [codRaw, setCodRaw] = useState(() =>
+    editingOrder && editingOrder.codAmount > 0 ? String(editingOrder.codAmount) : ''
+  );
+  const [isPaid, setIsPaid] = useState(() => editingOrder?.isPaid ?? false);
+  const [isPacked, setIsPacked] = useState(() => editingOrder?.isPacked ?? false);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
 
-    setQuickPaste('');
-    setExtractedPhone(null);
-    setError('');
-
-    if (editingOrder) {
-      setCustomerName(editingOrder.customerName);
-      setPhone(editingOrder.phone);
-      setAddress(editingOrder.address);
-      setNote(editingOrder.note);
-      setDeliveryDate(editingOrder.deliveryDate);
-      setDeliveryTimeSlot(editingOrder.deliveryTimeSlot);
-      setCodRaw(editingOrder.codAmount > 0 ? String(editingOrder.codAmount) : '');
-      setIsPaid(editingOrder.isPaid);
-      setIsPacked(editingOrder.isPacked);
-    } else {
-      setCustomerName('');
-      setPhone('');
-      setAddress('');
-      setNote('');
-      setDeliveryDate(getOffsetDateStr(1));
-      setDeliveryTimeSlot('Sáng (8h-11h30)');
-      setCodRaw('');
-      setIsPaid(false);
-      setIsPacked(false);
-    }
-  }, [open, editingOrder]);
-
-  useEffect(() => {
-    if (!open) return;
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [open, onClose]);
 
-  if (!open) return null;
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [onClose]);
 
   const handleQuickPasteChange = (value: string) => {
     setQuickPaste(value);
@@ -129,54 +119,48 @@ export function OrderFormModal({
     });
   };
 
-  const today = getTodayDateStr();
-  const tomorrow = getOffsetDateStr(1);
-  const dayAfter = getOffsetDateStr(2);
   const parsedCod = Number(codRaw.replace(/\D/g, '')) || 0;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-0 backdrop-blur-[2px] animate-fade-in sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/45 p-0 sm:items-center sm:p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="order-form-title"
     >
       <div
-        className="flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-3xl bg-white shadow-2xl ring-1 ring-slate-200 animate-slide-up sm:rounded-2xl"
+        className="flex max-h-[92dvh] w-full max-w-xl flex-col rounded-t-2xl bg-white shadow-xl ring-1 ring-slate-200 animate-modal-pop sm:rounded-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Sticky Header */}
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-          <div>
-            <h2 id="order-form-title" className="text-base font-bold text-slate-900 sm:text-lg">
-              {editingOrder ? 'Chỉnh sửa đơn hàng' : 'Thêm đơn giao hàng mới'}
-            </h2>
-            <p className="text-xs text-slate-500">
-              {editingOrder
-                ? 'Cập nhật thông tin giao nhận của khách'
-                : 'Dán tin nhắn khách để điền nhanh trong 3 giây'}
-            </p>
-          </div>
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+          <h2 id="order-form-title" className="text-base font-bold text-slate-900">
+            {editingOrder ? 'Chỉnh sửa đơn hàng' : 'Thêm đơn hàng mới'}
+          </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Đóng biểu mẫu"
-            className="rounded-xl p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Scrollable Form Body */}
-        <form id="shipnote-order-form" onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-5 py-4">
-          <div className="space-y-4">
+        <form
+          id="shipnote-order-form"
+          onSubmit={handleSubmit}
+          className="flex-1 overflow-y-auto px-5 py-4"
+        >
+          <div className="space-y-3.5">
             {/* Smart Quick Paste Box */}
-            <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/55 p-3.5">
+            <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/50 p-3">
               <div className="mb-1.5 flex items-center justify-between gap-2">
                 <label
                   htmlFor="quick-paste-input"
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-800"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-800"
                 >
                   <ClipboardPaste className="h-3.5 w-3.5" />
                   Dán nhanh tin nhắn khách
@@ -191,13 +175,13 @@ export function OrderFormModal({
                 rows={2}
                 value={quickPaste}
                 onChange={(e) => handleQuickPasteChange(e.target.value)}
-                placeholder="VD: Chị Lan 0912.345.678 lấy 2 hộp bánh giao 45 Nguyễn Huệ Q1 chiều mai..."
-                className="w-full resize-none rounded-xl border border-indigo-200/80 bg-white px-3 py-2 text-xs text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15"
+                placeholder="Dán tin nhắn khách vào đây để tự trích xuất SĐT và điền ghi chú..."
+                className="w-full resize-none rounded-lg border border-indigo-200/80 bg-white px-3 py-2 text-xs text-slate-800 outline-none transition-colors placeholder:text-slate-400 focus:border-indigo-500"
               />
               {quickPaste.trim() && (
-                <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
+                <div className="mt-1.5 text-[11px]">
                   {extractedPhone ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 font-semibold text-emerald-700">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-700">
                       <CheckCircle2 className="h-3 w-3" />
                       Đã trích xuất SĐT: {extractedPhone}
                     </span>
@@ -211,7 +195,7 @@ export function OrderFormModal({
             </div>
 
             {/* Customer Name & Phone */}
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
                   Tên khách hàng <span className="text-red-500">*</span>
@@ -225,7 +209,7 @@ export function OrderFormModal({
                     if (error) setError('');
                   }}
                   placeholder="VD: Chị Minh Anh"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/15"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition-colors focus:border-indigo-500"
                 />
               </div>
 
@@ -239,7 +223,7 @@ export function OrderFormModal({
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="0912345678"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2.5 text-sm text-slate-900 tabular-nums outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/15"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 tabular-nums outline-none transition-colors focus:border-indigo-500"
                 />
               </div>
             </div>
@@ -254,7 +238,7 @@ export function OrderFormModal({
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 placeholder="Số nhà, tên đường, phường/xã, quận/huyện..."
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/15"
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition-colors focus:border-indigo-500"
               />
             </div>
 
@@ -268,45 +252,69 @@ export function OrderFormModal({
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="Tên sản phẩm, số lượng, size, dặn shipper..."
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/15"
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition-colors focus:border-indigo-500"
               />
             </div>
 
-            {/* Delivery Date with 1-tap presets */}
-            <div>
-              <div className="mb-1.5 flex items-center justify-between gap-2">
-                <label className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700">
-                  <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                  Ngày giao <span className="text-red-500">*</span>
-                </label>
-                <div className="flex items-center gap-1.5">
-                  {[
-                    { label: 'Hôm nay', value: today },
-                    { label: 'Ngày mai', value: tomorrow },
-                    { label: 'Ngày kia', value: dayAfter },
-                  ].map((chip) => (
-                    <button
-                      key={chip.value}
-                      type="button"
-                      onClick={() => setDeliveryDate(chip.value)}
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
-                        deliveryDate === chip.value
-                          ? 'bg-indigo-600 text-white'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                      }`}
-                    >
-                      {chip.label}
-                    </button>
-                  ))}
+            {/* Delivery Date & COD side-by-side on desktop */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <div className="mb-1 flex items-center justify-between gap-1">
+                  <label className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700">
+                    <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                    Ngày giao <span className="text-red-500">*</span>
+                  </label>
+                  <div className="flex items-center gap-1">
+                    {datePresets.map((chip) => (
+                      <button
+                        key={chip.value}
+                        type="button"
+                        onClick={() => setDeliveryDate(chip.value)}
+                        className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                          deliveryDate === chip.value
+                            ? 'bg-indigo-600 text-white'
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        }`}
+                      >
+                        {chip.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
+                <input
+                  type="date"
+                  required
+                  value={deliveryDate}
+                  onChange={(e) => setDeliveryDate(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition-colors focus:border-indigo-500"
+                />
               </div>
-              <input
-                type="date"
-                required
-                value={deliveryDate}
-                onChange={(e) => setDeliveryDate(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/15"
-              />
+
+              <div>
+                <div className="mb-1 flex items-center justify-between">
+                  <label className="text-xs font-semibold text-slate-700">
+                    Tiền thu hộ COD (VNĐ)
+                  </label>
+                  {parsedCod > 0 && !isPaid && (
+                    <span className="text-xs font-bold text-indigo-600 tabular-nums">
+                      {formatVND(parsedCod)}
+                    </span>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={codRaw}
+                  onChange={(e) => setCodRaw(e.target.value.replace(/[^\d]/g, ''))}
+                  disabled={isPaid}
+                  placeholder={isPaid ? 'Khách đã chuyển khoản' : 'VD: 350000'}
+                  className={`w-full rounded-xl border border-slate-200 px-3 py-2 text-sm tabular-nums outline-none transition-colors ${
+                    isPaid
+                      ? 'cursor-not-allowed bg-slate-100 text-slate-400'
+                      : 'bg-white text-slate-900 focus:border-indigo-500'
+                  }`}
+                />
+              </div>
             </div>
 
             {/* Delivery Time Slot */}
@@ -321,7 +329,7 @@ export function OrderFormModal({
                     key={slot}
                     type="button"
                     onClick={() => setDeliveryTimeSlot(slot)}
-                    className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors ${
                       deliveryTimeSlot === slot
                         ? 'bg-slate-900 text-white'
                         : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -336,39 +344,13 @@ export function OrderFormModal({
                 value={deliveryTimeSlot}
                 onChange={(e) => setDeliveryTimeSlot(e.target.value)}
                 placeholder="Hoặc nhập khung giờ tùy chỉnh (VD: Trước 16h30)"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/15"
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition-colors focus:border-indigo-500"
               />
             </div>
 
-            {/* COD Amount & Checkboxes */}
-            <div>
-              <div className="mb-1 flex items-center justify-between">
-                <label className="text-xs font-semibold text-slate-700">
-                  Tiền thu hộ COD (VNĐ)
-                </label>
-                {parsedCod > 0 && !isPaid && (
-                  <span className="text-xs font-bold text-indigo-600 tabular-nums">
-                    {formatVND(parsedCod)}
-                  </span>
-                )}
-              </div>
-              <input
-                type="text"
-                inputMode="numeric"
-                value={codRaw}
-                onChange={(e) => setCodRaw(e.target.value.replace(/[^\d]/g, ''))}
-                disabled={isPaid}
-                placeholder={isPaid ? 'Khách đã chuyển khoản' : 'VD: 350000'}
-                className={`w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm tabular-nums outline-none transition ${
-                  isPaid
-                    ? 'cursor-not-allowed bg-slate-100 text-slate-400'
-                    : 'bg-slate-50/50 text-slate-900 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/15'
-                }`}
-              />
-            </div>
-
+            {/* Checkboxes */}
             <div className="grid grid-cols-2 gap-2.5">
-              <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2.5 transition hover:bg-slate-100/70">
+              <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 transition-colors hover:bg-slate-100">
                 <input
                   type="checkbox"
                   checked={isPaid}
@@ -378,7 +360,7 @@ export function OrderFormModal({
                 <span className="text-xs font-semibold text-slate-700">Đã chuyển khoản</span>
               </label>
 
-              <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2.5 transition hover:bg-slate-100/70">
+              <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 transition-colors hover:bg-slate-100">
                 <input
                   type="checkbox"
                   checked={isPacked}
@@ -397,19 +379,19 @@ export function OrderFormModal({
           </div>
         </form>
 
-        {/* Sticky Footer */}
+        {/* Footer */}
         <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 bg-white px-5 py-3.5 sm:rounded-b-2xl">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 active:scale-[0.98]"
+            className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-50"
           >
             Hủy
           </button>
           <button
             type="submit"
             form="shipnote-order-form"
-            className="flex-1 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-600/25 transition hover:bg-indigo-700 active:scale-[0.98] sm:flex-none"
+            className="flex-1 rounded-xl bg-indigo-600 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 sm:flex-none"
           >
             {editingOrder ? 'Lưu thay đổi' : 'Tạo đơn hàng'}
           </button>
